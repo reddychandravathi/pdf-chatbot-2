@@ -1,32 +1,23 @@
 import streamlit as st
-import re
-from PyPDF2 import PdfReader
+import fitz
+import google.generativeai as genai
 
-st.title("Chat with your PDF")
+genai.configure(api_key=st.secrets["GEMINI_API_KEY"])
+model = genai.GenerativeModel("gemini-1.5-flash")
 
-pdf = st.file_uploader("Upload PDF", type="pdf")
+st.title("📚 PDF Question Bank - AI Answers")
+
+pdf = st.file_uploader("Upload your PDF", type="pdf")
 
 if pdf:
-    reader = PdfReader(pdf)
+    doc = fitz.open(stream=pdf.read(), filetype="pdf")
     text = ""
-    for page in reader.pages:
-        text += page.extract_text() + "\n"
-    
-    st.success("PDF uploaded! Now ask questions.")
-    q = st.text_input("Ask a question:")
+    for page in doc:
+        text += page.get_text() + "\n"
+
+    q = st.text_input("Ask your question here")
 
     if q:
-        q_clean = re.sub(r'[^a-z0-9 ]', '', q.lower())
-        words = [w for w in q_clean.split() if w not in ['what','is','define','explain','the','a','an','how','tell','me','about']]
-        lines = text.split('\n')
-        best = ""
-        best_score = 0
-        for line in lines:
-            score = sum(1 for w in words if w in line.lower())
-            if score > best_score:
-                best_score = score
-                best = line
-        if best_score > 0:
-            st.write("Answer:", best)
-        else:
-            st.write("Sorry, answer not found. Try asking differently.")
+        prompt = f"Answer the question based only on the PDF content given below. Give clear, simple answer in English.\n\nPDF Content:\n{text[:15000]}\n\nQuestion: {q}"
+        res = model.generate_content(prompt)
+        st.write(res.text)
